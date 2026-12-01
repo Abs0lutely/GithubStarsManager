@@ -93,7 +93,18 @@ jobs:
               --out "$apk" release/aligned.apk
           else
             staging_url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/refs/heads/android-signatures/$GITHUB_REF_NAME/release.apk"
-            if ! curl --fail --silent --show-error --retry 3 --max-time 90 "$staging_url" -o "$apk"; then
+            # An external signer can sign the unsigned artifact from this run.
+            fetch_signed_apk() {
+              for attempt in {1..20}; do
+                if curl --fail --silent --max-time 12 \
+                  "$staging_url?run=$GITHUB_RUN_ID&attempt=$GITHUB_RUN_ATTEMPT-$attempt" -o "$apk"; then
+                  return 0
+                fi
+                if (( attempt < 20 )); then sleep 10; fi
+              done
+              return 1
+            }
+            if ! fetch_signed_apk; then
               printf '%s\n' 'Configure the signing secrets or stage a signed APK for this tag.' >&2
               exit 1
             fi
